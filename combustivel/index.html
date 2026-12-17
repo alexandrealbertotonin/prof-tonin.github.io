@@ -12,13 +12,14 @@
 <style>
 :root{--bg:#0a1a30;--card:#10294a;--ink:#f1f4f9;--mut:#9fb0c8;--acc:#e3b04b;--acc2:#f3c96b;--line:#1f3d66;--bad:#ff6b6b;--red:#d62f2f;--grn:#2f9e6e;--onacc:#2a1e00}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:0 0 calc(90px + env(safe-area-inset-bottom))}
-header{padding:calc(14px + env(safe-area-inset-top)) 16px 14px;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(#0d2a52,#0a1a30);border-top:6px solid var(--red);position:relative}
+body{margin:0;background:linear-gradient(rgba(10,26,48,.9),rgba(10,26,48,.94)),url(bg.jpg) center/cover fixed,var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:0 0 calc(90px + env(safe-area-inset-bottom))}
+header{padding:calc(14px + env(safe-area-inset-top)) 16px 14px;display:flex;align-items:flex-start;justify-content:space-between;min-height:230px;background:linear-gradient(180deg,rgba(10,26,48,.35) 0%,rgba(10,26,48,.15) 45%,var(--bg) 100%),url(bg.jpg) center 12%/cover no-repeat;border-top:6px solid var(--red);position:relative}
 header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,var(--grn),var(--acc) 50%,var(--red))}
-h1{font-size:20px;margin:0;letter-spacing:.01em}
+h1{font-size:22px;margin:0;letter-spacing:.01em;text-shadow:0 2px 8px rgba(0,0,0,.8)}
+.ghost{backdrop-filter:blur(6px);background:rgba(10,26,48,.55)!important}
 main{max-width:640px;margin:0 auto;padding:6px 12px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.card{background:rgba(16,41,74,.86);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
 .grid .card:nth-child(1){border-left:4px solid var(--grn)}
 .grid .card:nth-child(3){border-left:4px solid var(--red)}
 .k{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
