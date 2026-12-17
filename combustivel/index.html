@@ -58,6 +58,12 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0
 .del{background:none;color:var(--bad);border:1px solid var(--bad)!important;flex:0 0 auto!important}
 .placebtn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:#0a1a30;border:1px dashed var(--acc);border-radius:10px;padding:10px 12px;color:var(--ink);font:inherit;font-weight:600;width:100%}
 .placebtn small{font-weight:400;color:var(--mut);font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oilbar{height:8px;border-radius:99px;background:#0a1a30;overflow:hidden;margin:10px 0 6px}
+.oilbar i{display:block;height:100%;background:linear-gradient(90deg,var(--grn),var(--acc));border-radius:99px}
+.oilbar.warn i{background:linear-gradient(90deg,var(--acc),var(--red))}
+.oilhist{margin-top:10px;padding:0}
+.oilhist summary{padding:12px 14px;cursor:pointer;font-weight:600;color:var(--acc2)}
+.oilhist .item:first-child{border-top:1px solid var(--line)}
 .hint{font-size:12px;color:var(--mut);margin:-4px 0 0}
 .err{color:var(--bad);font-size:13px;min-height:1em}
 </style>
@@ -69,6 +75,9 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0
 </header>
 <main>
   <section class="grid" id="stats"></section>
+  <h2>Troca de óleo</h2>
+  <div class="card" id="oilCard"></div>
+  <details class="card oilhist" id="oilHist" hidden><summary>Histórico de trocas</summary><div id="oilList"></div></details>
   <h2>Gasto por mês</h2>
   <div class="card"><div class="bars" id="bars"></div></div>
   <div id="byPlaceWrap" hidden><h2>Por posto</h2><div class="card list" id="byPlace"></div></div>
@@ -119,6 +128,36 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0
   </form>
 </dialog>
 
+<dialog id="dlgOil">
+  <form id="fo" method="dialog">
+    <b>🛢️ Troca de óleo do motor</b>
+    <div class="row">
+      <label>Data da troca<input type="date" id="odate" required></label>
+      <label>Km da troca<input type="number" id="oodo" inputmode="numeric" min="0" step="1" required></label>
+    </div>
+    <label>Tipo de óleo<input type="text" id="otype" maxlength="50" list="dlOil" placeholder="Ex.: 5W-30 sintético" autocomplete="off"></label>
+    <datalist id="dlOil"></datalist>
+    <label>Local da troca<input type="text" id="oplace" maxlength="60" list="dlOPlace" placeholder="Ex.: Oficina do João – Santa Maria" autocomplete="off"></label>
+    <datalist id="dlOPlace"></datalist>
+    <div class="row">
+      <label>Valor (R$, opcional)<input type="number" id="ocost" inputmode="decimal" step="0.01" min="0"></label>
+      <label>Litros (opcional)<input type="number" id="olit" inputmode="decimal" step="0.1" min="0"></label>
+    </div>
+    <label class="chk"><input type="checkbox" id="ofilter" checked> Troquei o filtro de óleo</label>
+    <div class="row">
+      <label>Próxima troca em (km)<input type="number" id="onkm" inputmode="numeric" min="0" step="500" value="10000"></label>
+      <label>ou em (meses)<input type="number" id="onmo" inputmode="numeric" min="0" step="1" value="12"></label>
+    </div>
+    <label>Observações<textarea id="oobs" rows="2" maxlength="200"></textarea></label>
+    <div class="err" id="oerr"></div>
+    <div class="btns">
+      <button type="button" class="del" id="oDel" hidden>Excluir</button>
+      <button type="button" class="cancel" id="oCancel">Cancelar</button>
+      <button type="submit" class="save">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlgData">
   <form method="dialog" onsubmit="return false">
     <b>Backup dos dados</b>
@@ -137,6 +176,9 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0
 const KEY='combustivel.v1';
 const $=id=>document.getElementById(id);
 let data=load(), editing=null;
+const OKEY='combustivel.oleo.v1';
+let oil=(()=>{try{return JSON.parse(localStorage.getItem(OKEY))||[]}catch(e){return[]}})(), oEditing=null;
+const saveOil=()=>{try{localStorage.setItem(OKEY,JSON.stringify(oil))}catch(e){}};
 
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return[]}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}}
@@ -191,6 +233,7 @@ function render(){
   $('byPlace').innerHTML=ks.map(k=>`<div class="item" style="cursor:default"><div class="l"><div class="t">${esc(k)}</div><div class="s">${bp[k].n} abastec. · ${brl(bp[k].t/bp[k].l)}/L</div></div><div class="r"><div class="t">${brl(bp[k].t)}</div></div></div>`).join('');
   $('dlPlace').innerHTML=[...new Set(data.map(e=>e.place).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');
   $('dlLoc').innerHTML=[...new Set(data.map(e=>e.loc).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');
+  renderOil();
   const rev=[...sorted].reverse();
   $('list').innerHTML=rev.length?rev.map(e=>{
     const c=cons[e.id];
@@ -253,6 +296,65 @@ $('f').addEventListener('submit',ev=>{
   save();$('dlg').close();render();
 });
 
+// troca de óleo
+function renderOil(){
+  const os=[...oil].sort((a,b)=>a.odo-b.odo||a.date.localeCompare(b.date));
+  const last=os[os.length-1];
+  const curOdo=Math.max(0,...data.map(e=>e.odo),...oil.map(e=>e.odo));
+  const btn='<button class="ghost" id="btnOil" style="margin-top:10px;width:100%">+ Registrar troca de óleo</button>';
+  if(!last){$('oilCard').innerHTML='<div class="k">Nenhuma troca registrada</div><div class="s" style="color:var(--mut);margin-top:4px">Registre a última troca para acompanhar quando fazer a próxima.</div>'+btn}
+  else{
+    const since=curOdo-last.odo, left=last.nkm>0?last.nkm-since:null;
+    let dueTxt='',late=false,monthsLeft=null;
+    if(last.nmo>0){const d=new Date(last.date+'T12:00:00');d.setMonth(d.getMonth()+last.nmo);const ds=d.toISOString().slice(0,10);dueTxt=fmtDate(ds);monthsLeft=Math.round((d-new Date())/864e5);if(monthsLeft<0)late=true}
+    if(left!==null&&left<0)late=true;
+    const pct=last.nkm>0?Math.min(100,Math.max(0,since/last.nkm*100)):0, warn=late||(left!==null&&left<1000)||(monthsLeft!==null&&monthsLeft<30);
+    const parts=[];
+    if(left!==null)parts.push(left>=0?`faltam <b>${left.toLocaleString('pt-BR')} km</b>`:`<b style="color:var(--bad)">atrasada ${(-left).toLocaleString('pt-BR')} km</b>`);
+    if(dueTxt)parts.push(monthsLeft>=0?`até <b>${dueTxt}</b>`:`<b style="color:var(--bad)">prazo vencido em ${dueTxt}</b>`);
+    $('oilCard').innerHTML=`<div class="k">Última troca</div>
+      <div class="v" style="font-size:20px">${fmtDate(last.date)} <small>· ${last.odo.toLocaleString('pt-BR')} km</small></div>
+      <div class="s" style="color:var(--mut)">${esc([last.type,last.filter?'com filtro':''].filter(Boolean).join(' · '))}${last.place?' · 📍 '+esc(last.place):''}</div>
+      ${last.nkm>0?`<div class="oilbar ${warn?'warn':''}"><i style="width:${pct}%"></i></div>`:''}
+      <div class="s">${since.toLocaleString('pt-BR')} km rodados desde a troca${parts.length?' · próxima: '+parts.join(' ou '):''}</div>`+btn;
+  }
+  $('btnOil').onclick=()=>openOil();
+  $('oilHist').hidden=!oil.length;
+  $('oilList').innerHTML=[...os].reverse().map(e=>`<div class="item" data-oid="${e.id}"><div class="l"><div class="t">${fmtDate(e.date)}${e.filter?'<span class="pill">filtro</span>':''}</div>
+    <div class="s">${esc(e.type||'Óleo não informado')}${e.lit?' · '+num(e.lit,1)+' L':''}</div>${e.place?`<div class="s">📍 ${esc(e.place)}</div>`:''}${e.obs?`<div class="s"><i>${esc(e.obs)}</i></div>`:''}</div>
+    <div class="r"><div class="t">${e.odo.toLocaleString('pt-BR')} km</div>${e.cost?`<div class="s">${brl(e.cost)}</div>`:''}</div></div>`).join('');
+  $('dlOil').innerHTML=[...new Set(oil.map(e=>e.type).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');
+  $('dlOPlace').innerHTML=[...new Set(oil.map(e=>e.place).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');
+}
+function openOil(id){
+  oEditing=id||null;$('oerr').textContent='';
+  const e=id?oil.find(x=>x.id===id):null, prev=[...oil].sort((a,b)=>b.odo-a.odo)[0];
+  $('odate').value=e?e.date:today();
+  $('oodo').value=e?e.odo:Math.max(0,...data.map(x=>x.odo))||'';
+  $('otype').value=e?e.type||'':(prev?prev.type||'':'');
+  $('oplace').value=e?e.place||'':(prev?prev.place||'':'');
+  $('ocost').value=e&&e.cost?e.cost:'';$('olit').value=e&&e.lit?e.lit:'';
+  $('ofilter').checked=e?e.filter:true;
+  $('onkm').value=e?e.nkm:(prev?prev.nkm:10000);$('onmo').value=e?e.nmo:(prev?prev.nmo:12);
+  $('oobs').value=e?e.obs||'':'';
+  $('oDel').hidden=!e;$('dlgOil').showModal();
+}
+$('oilList').onclick=ev=>{const it=ev.target.closest('.item');if(it)openOil(it.dataset.oid)};
+$('oCancel').onclick=()=>$('dlgOil').close();
+$('oDel').onclick=()=>{
+  if($('oDel').dataset.arm!=='1'){$('oDel').dataset.arm='1';$('oDel').textContent='Confirmar?';setTimeout(()=>{$('oDel').dataset.arm='';$('oDel').textContent='Excluir'},3000);return}
+  oil=oil.filter(x=>x.id!==oEditing);saveOil();$('oDel').dataset.arm='';$('oDel').textContent='Excluir';$('dlgOil').close();render();
+};
+$('fo').addEventListener('submit',ev=>{
+  ev.preventDefault();
+  const e={id:oEditing||Date.now().toString(36)+Math.random().toString(36).slice(2,6),date:$('odate').value,odo:parseInt($('oodo').value,10),
+    type:$('otype').value.trim(),place:$('oplace').value.trim(),cost:parseFloat($('ocost').value)||0,lit:parseFloat($('olit').value)||0,
+    filter:$('ofilter').checked,nkm:parseInt($('onkm').value,10)||0,nmo:parseInt($('onmo').value,10)||0,obs:$('oobs').value.trim()};
+  if(!e.date||!(e.odo>=0)){$('oerr').textContent='Informe a data e o km da troca.';return}
+  oil=oEditing?oil.map(x=>x.id===oEditing?e:x):[...oil,e];
+  saveOil();$('dlgOil').close();render();
+});
+
 // janela do posto
 function placeSum(){const t=[$('place').value.trim(),$('loc').value.trim()].filter(Boolean).join(' – ');$('placeSum').textContent=t||'Toque para descrever'}
 $('btnPlace').onclick=()=>$('dlgPlace').showModal();
@@ -262,23 +364,25 @@ $('place').addEventListener('change',()=>{ // sugere o último local usado nesse
   if($('loc').value)return;const m=[...data].reverse().find(e=>e.place===$('place').value.trim()&&e.loc);if(m)$('loc').value=m.loc});
 
 // backup
-$('btnData').onclick=()=>{$('bk').value=JSON.stringify(data);$('bkmsg').textContent='';$('dlgData').showModal()};
+$('btnData').onclick=()=>{$('bk').value=JSON.stringify({v:2,abast:data,oleo:oil});$('bkmsg').textContent='';$('dlgData').showModal()};
 $('btnClose').onclick=()=>$('dlgData').close();
 $('btnCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('bk').value);$('bkmsg').textContent='Copiado.'}catch(e){$('bk').select();$('bkmsg').textContent='Selecione e copie manualmente.'}};
 $('btnRestore').onclick=()=>{
   try{
-    const a=JSON.parse($('bk').value);
+    const raw=JSON.parse($('bk').value), a=Array.isArray(raw)?raw:raw.abast, ol=Array.isArray(raw)?null:(raw.oleo||[]);
+    if(ol&&!ol.every(x=>x&&x.date&&x.odo>=0))throw 0;
     if(!Array.isArray(a)||!a.every(x=>x&&x.date&&x.odo>=0&&x.lit>0&&x.tot>0))throw 0;
     if($('btnRestore').dataset.arm!=='1'){$('btnRestore').dataset.arm='1';$('btnRestore').textContent='Substituir tudo?';$('bkmsg').textContent='Isso substitui os dados atuais. Toque de novo para confirmar.';return}
     data=a.map(x=>({id:String(x.id||Math.random()),date:x.date,odo:+x.odo,ppl:+x.ppl||x.tot/x.lit,lit:+x.lit,tot:+x.tot,fuel:x.fuel||'Gasolina',place:x.place||'',loc:x.loc||'',obs:x.obs||'',full:x.full!==false,dash:+x.dash||0}));
-    save();render();$('btnRestore').dataset.arm='';$('btnRestore').textContent='Restaurar';$('bkmsg').textContent='Dados restaurados.';
+    if(ol)oil=ol.map(x=>({id:String(x.id||Math.random()),date:x.date,odo:+x.odo,type:x.type||'',place:x.place||'',cost:+x.cost||0,lit:+x.lit||0,filter:x.filter!==false,nkm:+x.nkm||0,nmo:+x.nmo||0,obs:x.obs||''}));
+    save();saveOil();render();$('btnRestore').dataset.arm='';$('btnRestore').textContent='Restaurar';$('bkmsg').textContent='Dados restaurados.';
   }catch(e){$('bkmsg').textContent='Backup inválido.'}
 };
 
 render();
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){try{
   const had=!!navigator.serviceWorker.controller;let rl=false;
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl&&!$('dlg').open&&!$('dlgPlace').open){rl=true;location.reload()}});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl&&!$('dlg').open&&!$('dlgPlace').open&&!$('dlgOil').open){rl=true;location.reload()}});
   navigator.serviceWorker.register('sw.js').then(r=>{r.update();document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update()})}).catch(()=>{});
 }catch(e){}}
 </script>
