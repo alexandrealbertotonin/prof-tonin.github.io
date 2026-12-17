@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Controle de Combustível</title>
+<meta name="claude:search" content="Aplicativo de celular para controle de abastecimentos de carro. Registra data, litros, valor pago e quilometragem, e calcula consumo médio (km/L), gasto mensal e custo por km. Visual simples com cartões e gráfico de barras; dados ficam salvos no aparelho.">
+<meta name="theme-color" content="#0a1a30">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+:root{--bg:#0a1a30;--card:#10294a;--ink:#f1f4f9;--mut:#9fb0c8;--acc:#e3b04b;--acc2:#f3c96b;--line:#1f3d66;--bad:#ff6b6b;--red:#d62f2f;--grn:#2f9e6e;--onacc:#2a1e00}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:0 0 calc(90px + env(safe-area-inset-bottom))}
+header{padding:calc(14px + env(safe-area-inset-top)) 16px 14px;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(#0d2a52,#0a1a30);border-top:6px solid var(--red);position:relative}
+header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,var(--grn),var(--acc) 50%,var(--red))}
+h1{font-size:20px;margin:0;letter-spacing:.01em}
+main{max-width:640px;margin:0 auto;padding:6px 12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.grid .card:nth-child(1){border-left:4px solid var(--grn)}
+.grid .card:nth-child(3){border-left:4px solid var(--red)}
+.k{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+.v{font-size:24px;font-weight:700;margin-top:2px}
+.grid .card:nth-child(1) .v,.grid .card:nth-child(2) .v{color:var(--acc2)}
+.v small{font-size:13px;font-weight:500;color:var(--mut)}
+h2{font-size:14px;margin:22px 4px 8px;color:var(--acc);text-transform:uppercase;letter-spacing:.08em}
+.bars{display:flex;align-items:flex-end;gap:8px;height:150px;padding-top:6px}
+.bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
+.bar i{display:block;width:100%;border-radius:4px 4px 2px 2px;min-height:3px;background:repeating-linear-gradient(0deg,rgba(60,35,0,.55) 0 1px,transparent 1px 5px),linear-gradient(90deg,#b8860b,#f3d27a 45%,#c99a2e 75%,#8f6508);box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.bar u{display:block;width:70%;max-width:26px;height:18px;margin-bottom:3px;background:#f1f4f9;clip-path:polygon(50% 0,100% 55%,72% 55%,72% 100%,28% 100%,28% 55%,0 55%)}
+.bar span{font-size:10px;color:var(--mut);margin-top:5px;white-space:nowrap;text-transform:uppercase}
+.bar b{font-size:10px;font-weight:700;margin-bottom:3px;color:var(--acc2)}
+.item{display:flex;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.item:last-child{border-bottom:0}
+.item .l{min-width:0}.item .r{text-align:right;white-space:nowrap}
+.item .t{font-weight:600}.item .s{font-size:13px;color:var(--mut)}
+.item .r .t{color:var(--acc2)}
+.pill{display:inline-block;font-size:12px;background:rgba(47,158,110,.22);color:#6fe0ae;border-radius:99px;padding:1px 8px;margin-left:4px;font-weight:600}
+.list{padding:0;overflow:hidden}
+.empty{color:var(--mut);text-align:center;padding:26px 10px}
+.fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));background:linear-gradient(#f3c96b,#d99f2b);color:var(--onacc);border:0;border-radius:99px;padding:15px 22px;font-size:16px;font-weight:800;box-shadow:0 6px 18px rgba(0,0,0,.5)}
+.ghost{background:none;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:8px 12px;font-size:14px}
+dialog{border:0;border-radius:18px;padding:0;width:min(94vw,460px);background:var(--card);color:var(--ink);max-height:92vh;border-top:5px solid var(--red)}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+form{padding:16px;display:grid;gap:12px}
+label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0a1a30;border:1px solid var(--line);border-radius:10px;padding:10px;width:100%;color-scheme:dark}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink)}
+.chk input{width:22px;height:22px;accent-color:var(--grn)}
+.btns{display:flex;gap:10px}
+.btns button{flex:1;padding:13px;border-radius:12px;border:0;font-size:16px;font-weight:700}
+.save{background:linear-gradient(#f3c96b,#d99f2b);color:var(--onacc)}
+.cancel{background:transparent;color:var(--ink);border:1px solid var(--line)!important}
+.del{background:none;color:var(--bad);border:1px solid var(--bad)!important;flex:0 0 auto!important}
+.hint{font-size:12px;color:var(--mut);margin:-4px 0 0}
+.err{color:var(--bad);font-size:13px;min-height:1em}
+</style>
+</head>
+<body>
+<header>
+  <h1>⛽ Combustível</h1>
+  <button class="ghost" id="btnData">Backup</button>
+</header>
+<main>
+  <section class="grid" id="stats"></section>
+  <h2>Gasto por mês</h2>
+  <div class="card"><div class="bars" id="bars"></div></div>
+  <h2>Abastecimentos</h2>
+  <div class="card list" id="list"></div>
+</main>
+<button class="fab" id="btnAdd">+ Abastecer</button>
+
+<dialog id="dlg">
+  <form id="f" method="dialog">
+    <div class="row">
+      <label>Data<input type="date" id="date" required></label>
+      <label>Km no odômetro<input type="number" id="odo" inputmode="numeric" min="0" step="1" required></label>
+    </div>
+    <div class="row">
+      <label>Preço por litro (R$)<input type="number" id="ppl" inputmode="decimal" step="0.001" min="0"></label>
+      <label>Litros<input type="number" id="lit" inputmode="decimal" step="0.001" min="0"></label>
+    </div>
+    <label>Valor total (R$)<input type="number" id="tot" inputmode="decimal" step="0.01" min="0"></label>
+    <p class="hint">Preencha dois dos três campos; o terceiro é calculado.</p>
+    <div class="row">
+      <label>Combustível
+        <select id="fuel"><option>Gasolina</option><option>Etanol</option><option>Diesel</option><option>GNV</option><option>Outro</option></select>
+      </label>
+      <label>Posto (opcional)<input type="text" id="place" maxlength="40"></label>
+    </div>
+    <label>Consumo médio do painel do carro (km/L, opcional)<input type="number" id="dash" inputmode="decimal" step="0.1" min="0"></label>
+    <label class="chk"><input type="checkbox" id="full" checked> Tanque cheio</label>
+    <p class="hint">O consumo é calculado entre dois tanques cheios. Se não encheu, desmarque.</p>
+    <div class="err" id="err"></div>
+    <div class="btns">
+      <button type="button" class="del" id="btnDel" hidden>Excluir</button>
+      <button type="button" class="cancel" id="btnCancel">Cancelar</button>
+      <button type="submit" class="save">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgData">
+  <form method="dialog" onsubmit="return false">
+    <b>Backup dos dados</b>
+    <p class="hint">Os dados ficam só neste aparelho. Copie o backup e guarde (e-mail, WhatsApp); para restaurar, cole abaixo e toque em Restaurar.</p>
+    <textarea id="bk" rows="7"></textarea>
+    <div class="btns">
+      <button type="button" class="cancel" id="btnCopy">Copiar</button>
+      <button type="button" class="cancel" id="btnRestore">Restaurar</button>
+      <button type="button" class="save" id="btnClose">Fechar</button>
+    </div>
+    <div class="err" id="bkmsg"></div>
+  </form>
+</dialog>
+
+<script>
+const KEY='combustivel.v1';
+const $=id=>document.getElementById(id);
+let data=load(), editing=null;
+
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return[]}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}}
+const brl=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const num=(n,d=2)=>n.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const fmtDate=s=>{const[y,m,d]=s.split('-');return `${d}/${m}/${y}`};
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+
+// Consumo: entre dois tanques cheios, km rodados / litros abastecidos desde o cheio anterior (inclusive este).
+function compute(){
+  const s=[...data].sort((a,b)=>a.odo-b.odo||a.date.localeCompare(b.date));
+  let lastFull=null, acc=0; const cons={};
+  for(const e of s){
+    if(lastFull!==null){
+      acc+=e.lit;
+      if(e.full){cons[e.id]={kml:(e.odo-lastFull)/acc,km:e.odo-lastFull,lit:acc};lastFull=e.odo;acc=0}
+    }else if(e.full){lastFull=e.odo;acc=0}
+  }
+  return{sorted:s,cons};
+}
+
+function render(){
+  const{sorted,cons}=compute();
+  const tot=data.reduce((a,e)=>a+e.tot,0), lit=data.reduce((a,e)=>a+e.lit,0);
+  const cs=Object.values(cons), kmC=cs.reduce((a,c)=>a+c.km,0), litC=cs.reduce((a,c)=>a+c.lit,0);
+  const avg=litC?kmC/litC:null;
+  const lastCons=sorted.filter(e=>cons[e.id]).pop();
+  const dashes=sorted.filter(e=>e.dash>0), dashLast=dashes[dashes.length-1], dashAvg=dashes.length>1?dashes.reduce((a,e)=>a+e.dash,0)/dashes.length:0;
+  const mo=new Date().toISOString().slice(0,7), moTot=data.filter(e=>e.date.startsWith(mo)).reduce((a,e)=>a+e.tot,0);
+  const ff=sorted.find(x=>x.full), span=ff?sorted[sorted.length-1].odo-ff.odo:0;
+  const costKm=span>0?sorted.filter(e=>e.odo>ff.odo).reduce((a,e)=>a+e.tot,0)/span:null;
+  const card=(k,v,u)=>`<div class="card"><div class="k">${k}</div><div class="v">${v}${u?` <small>${u}</small>`:''}</div></div>`;
+  $('stats').innerHTML=
+    card('Consumo médio',avg?num(avg):'—','km/L')+
+    card('Último consumo',lastCons?num(cons[lastCons.id].kml):'—','km/L')+
+    card('Painel do carro',dashLast?num(dashLast.dash,1):'—','km/L'+(dashAvg?' · média '+num(dashAvg,1):''))+
+    card('Gasto no mês',brl(moTot))+
+    card('Gasto total',brl(tot))+
+    card('Preço médio/L',lit?brl(tot/lit):'—')+
+    card('Custo por km',costKm?brl(costKm):'—');
+
+  // gráfico: últimos 6 meses
+  const months=[];const d=new Date();d.setDate(1);
+  for(let i=5;i>=0;i--){const x=new Date(d.getFullYear(),d.getMonth()-i,1);months.push(x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0'))}
+  const vals=months.map(m=>data.filter(e=>e.date.startsWith(m)).reduce((a,e)=>a+e.tot,0));
+  const mx=Math.max(...vals,1), nm=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  $('bars').innerHTML=months.map((m,i)=>`<div class="bar"><b>${vals[i]?Math.round(vals[i]):''}</b>${vals[i]?'<u></u>':''}<i style="height:${vals[i]/mx*72}%"></i><span>${nm[+m.slice(5)-1]}</span></div>`).join('');
+
+  const rev=[...sorted].reverse();
+  $('list').innerHTML=rev.length?rev.map(e=>{
+    const c=cons[e.id];
+    return `<div class="item" data-id="${e.id}"><div class="l"><div class="t">${fmtDate(e.date)}${c?`<span class="pill">${num(c.kml)} km/L</span>`:''}${e.dash?`<span class="pill">painel ${num(e.dash,1)}</span>`:''}${e.full?'':'<span class="pill">parcial</span>'}</div>
+    <div class="s">${e.fuel}${e.place?' · '+esc(e.place):''} · ${num(e.lit)} L × ${brl(e.ppl)}</div></div>
+    <div class="r"><div class="t">${brl(e.tot)}</div><div class="s">${e.odo.toLocaleString('pt-BR')} km</div></div></div>`}).join('')
+    :'<div class="empty">Nenhum abastecimento ainda.<br>Toque em “+ Abastecer”.</div>';
+}
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// formulário: dois dos três (preço, litros, total) calculam o terceiro
+let touched=[];
+function touch(id){touched=touched.filter(x=>x!==id);touched.push(id)}
+function recalc(){
+  const v={ppl:parseFloat($('ppl').value),lit:parseFloat($('lit').value),tot:parseFloat($('tot').value)};
+  const ok=k=>isFinite(v[k])&&v[k]>0;
+  const target=['ppl','lit','tot'].find(k=>!touched.includes(k))||touched[0];
+  const set=(k,x,d)=>{if(isFinite(x))$(k).value=x.toFixed(d)};
+  if(touched.length<2)return;
+  const keep=touched.slice(-2);
+  if(!keep.every(ok))return;
+  if(!keep.includes('tot'))set('tot',v.ppl*v.lit,2);
+  else if(!keep.includes('lit'))set('lit',v.tot/v.ppl,3);
+  else if(!keep.includes('ppl'))set('ppl',v.tot/v.lit,3);
+}
+for(const id of['ppl','lit','tot'])$(id).addEventListener('input',()=>{touch(id);recalc()});
+
+function openForm(id){
+  editing=id||null;touched=[];$('err').textContent='';
+  const e=id?data.find(x=>x.id===id):null;
+  $('date').value=e?e.date:today();
+  $('odo').value=e?e.odo:'';
+  $('ppl').value=e?e.ppl:'';$('lit').value=e?e.lit:'';$('tot').value=e?e.tot:'';
+  if(e)touched=['ppl','lit'];
+  $('fuel').value=e?e.fuel:(data.length?[...data].sort((a,b)=>b.date.localeCompare(a.date))[0].fuel:'Gasolina');
+  $('place').value=e?e.place||'':'';
+  $('dash').value=e&&e.dash?e.dash:'';
+  $('full').checked=e?e.full:true;
+  $('btnDel').hidden=!e;
+  $('dlg').showModal();
+}
+$('btnAdd').onclick=()=>openForm();
+$('list').onclick=ev=>{const it=ev.target.closest('.item');if(it)openForm(it.dataset.id)};
+$('btnCancel').onclick=()=>$('dlg').close();
+$('btnDel').onclick=()=>{
+  if($('btnDel').dataset.arm!=='1'){$('btnDel').dataset.arm='1';$('btnDel').textContent='Confirmar?';setTimeout(()=>{$('btnDel').dataset.arm='';$('btnDel').textContent='Excluir'},3000);return}
+  data=data.filter(x=>x.id!==editing);save();$('btnDel').dataset.arm='';$('btnDel').textContent='Excluir';$('dlg').close();render();
+};
+$('f').addEventListener('submit',ev=>{
+  ev.preventDefault();
+  recalc();
+  const e={id:editing||String(Date.now()),date:$('date').value,odo:parseInt($('odo').value,10),
+    ppl:parseFloat($('ppl').value),lit:parseFloat($('lit').value),tot:parseFloat($('tot').value),
+    fuel:$('fuel').value,place:$('place').value.trim(),full:$('full').checked,dash:parseFloat($('dash').value)||0};
+  if(!e.date||!(e.odo>=0)){$('err').textContent='Informe data e quilometragem.';return}
+  if(![e.ppl,e.lit,e.tot].every(x=>x>0)){$('err').textContent='Preencha pelo menos dois: preço/L, litros ou total.';return}
+  const dup=data.find(x=>x.odo===e.odo&&x.id!==e.id);
+  if(dup){$('err').textContent='Já existe um abastecimento com esse km.';return}
+  data=editing?data.map(x=>x.id===editing?e:x):[...data,e];
+  save();$('dlg').close();render();
+});
+
+// backup
+$('btnData').onclick=()=>{$('bk').value=JSON.stringify(data);$('bkmsg').textContent='';$('dlgData').showModal()};
+$('btnClose').onclick=()=>$('dlgData').close();
+$('btnCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('bk').value);$('bkmsg').textContent='Copiado.'}catch(e){$('bk').select();$('bkmsg').textContent='Selecione e copie manualmente.'}};
+$('btnRestore').onclick=()=>{
+  try{
+    const a=JSON.parse($('bk').value);
+    if(!Array.isArray(a)||!a.every(x=>x&&x.date&&x.odo>=0&&x.lit>0&&x.tot>0))throw 0;
+    if($('btnRestore').dataset.arm!=='1'){$('btnRestore').dataset.arm='1';$('btnRestore').textContent='Substituir tudo?';$('bkmsg').textContent='Isso substitui os dados atuais. Toque de novo para confirmar.';return}
+    data=a.map(x=>({id:String(x.id||Math.random()),date:x.date,odo:+x.odo,ppl:+x.ppl||x.tot/x.lit,lit:+x.lit,tot:+x.tot,fuel:x.fuel||'Gasolina',place:x.place||'',full:x.full!==false,dash:+x.dash||0}));
+    save();render();$('btnRestore').dataset.arm='';$('btnRestore').textContent='Restaurar';$('bkmsg').textContent='Dados restaurados.';
+  }catch(e){$('bkmsg').textContent='Backup inválido.'}
+};
+
+render();
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+</script>
+</body>
+</html>
