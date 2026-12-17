@@ -56,6 +56,8 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0
 .save{background:linear-gradient(#f3c96b,#d99f2b);color:var(--onacc)}
 .cancel{background:transparent;color:var(--ink);border:1px solid var(--line)!important}
 .del{background:none;color:var(--bad);border:1px solid var(--bad)!important;flex:0 0 auto!important}
+.placebtn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:#0a1a30;border:1px dashed var(--acc);border-radius:10px;padding:10px 12px;color:var(--ink);font:inherit;font-weight:600;width:100%}
+.placebtn small{font-weight:400;color:var(--mut);font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hint{font-size:12px;color:var(--mut);margin:-4px 0 0}
 .err{color:var(--bad);font-size:13px;min-height:1em}
 </style>
@@ -69,6 +71,7 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0
   <section class="grid" id="stats"></section>
   <h2>Gasto por mês</h2>
   <div class="card"><div class="bars" id="bars"></div></div>
+  <div id="byPlaceWrap" hidden><h2>Por posto</h2><div class="card list" id="byPlace"></div></div>
   <h2>Abastecimentos</h2>
   <div class="card list" id="list"></div>
 </main>
@@ -86,12 +89,10 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0
     </div>
     <label>Valor total (R$)<input type="number" id="tot" inputmode="decimal" step="0.01" min="0"></label>
     <p class="hint">Preencha dois dos três campos; o terceiro é calculado.</p>
-    <div class="row">
-      <label>Combustível
-        <select id="fuel"><option>Gasolina</option><option>Etanol</option><option>Diesel</option><option>GNV</option><option>Outro</option></select>
-      </label>
-      <label>Posto (opcional)<input type="text" id="place" maxlength="40"></label>
-    </div>
+    <label>Combustível
+      <select id="fuel"><option>Gasolina</option><option>Etanol</option><option>Diesel</option><option>GNV</option><option>Outro</option></select>
+    </label>
+    <button type="button" class="placebtn" id="btnPlace"><span>📍 Posto e local</span><small id="placeSum">Toque para descrever</small></button>
     <label>Consumo médio do painel do carro (km/L, opcional)<input type="number" id="dash" inputmode="decimal" step="0.1" min="0"></label>
     <label class="chk"><input type="checkbox" id="full" checked> Tanque cheio</label>
     <p class="hint">O consumo é calculado entre dois tanques cheios. Se não encheu, desmarque.</p>
@@ -100,6 +101,20 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0
       <button type="button" class="del" id="btnDel" hidden>Excluir</button>
       <button type="button" class="cancel" id="btnCancel">Cancelar</button>
       <button type="submit" class="save">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgPlace">
+  <form method="dialog" onsubmit="return false">
+    <b>📍 Posto e local do abastecimento</b>
+    <label>Nome do posto<input type="text" id="place" maxlength="40" list="dlPlace" placeholder="Ex.: Posto Ipiranga" autocomplete="off"></label>
+    <label>Local (cidade, bairro, rodovia…)<input type="text" id="loc" maxlength="60" list="dlLoc" placeholder="Ex.: Santa Maria – Av. Presidente Vargas" autocomplete="off"></label>
+    <label>Observações<textarea id="obs" rows="3" maxlength="200" placeholder="Ex.: gasolina aditivada, bomba 4, pagamento no pix"></textarea></label>
+    <datalist id="dlPlace"></datalist><datalist id="dlLoc"></datalist>
+    <div class="btns">
+      <button type="button" class="cancel" id="btnPlaceClear">Limpar</button>
+      <button type="button" class="save" id="btnPlaceOk">Concluir</button>
     </div>
   </form>
 </dialog>
@@ -170,11 +185,17 @@ function render(){
   const mx=Math.max(...vals,1), nm=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
   $('bars').innerHTML=months.map((m,i)=>`<div class="bar"><b>${vals[i]?Math.round(vals[i]):''}</b>${vals[i]?'<u></u>':''}<i style="height:${vals[i]/mx*72}%"></i><span>${nm[+m.slice(5)-1]}</span></div>`).join('');
 
+  const bp={};for(const e of data){if(!e.place)continue;const k=e.place.trim();(bp[k]=bp[k]||{n:0,t:0,l:0}).n++;bp[k].t+=e.tot;bp[k].l+=e.lit}
+  const ks=Object.keys(bp).sort((a,b)=>bp[b].t-bp[a].t);
+  $('byPlaceWrap').hidden=!ks.length;
+  $('byPlace').innerHTML=ks.map(k=>`<div class="item" style="cursor:default"><div class="l"><div class="t">${esc(k)}</div><div class="s">${bp[k].n} abastec. · ${brl(bp[k].t/bp[k].l)}/L</div></div><div class="r"><div class="t">${brl(bp[k].t)}</div></div></div>`).join('');
+  $('dlPlace').innerHTML=[...new Set(data.map(e=>e.place).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');
+  $('dlLoc').innerHTML=[...new Set(data.map(e=>e.loc).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');
   const rev=[...sorted].reverse();
   $('list').innerHTML=rev.length?rev.map(e=>{
     const c=cons[e.id];
     return `<div class="item" data-id="${e.id}"><div class="l"><div class="t">${fmtDate(e.date)}${c?`<span class="pill">${num(c.kml)} km/L</span>`:''}${e.dash?`<span class="pill">painel ${num(e.dash,1)}</span>`:''}${e.full?'':'<span class="pill">parcial</span>'}</div>
-    <div class="s">${e.fuel}${e.place?' · '+esc(e.place):''} · ${num(e.lit)} L × ${brl(e.ppl)}</div></div>
+    <div class="s">${e.fuel} · ${num(e.lit)} L × ${brl(e.ppl)}</div>${(e.place||e.loc)?`<div class="s">📍 ${esc([e.place,e.loc].filter(Boolean).join(' – '))}</div>`:''}${e.obs?`<div class="s"><i>${esc(e.obs)}</i></div>`:''}</div>
     <div class="r"><div class="t">${brl(e.tot)}</div><div class="s">${e.odo.toLocaleString('pt-BR')} km</div></div></div>`}).join('')
     :'<div class="empty">Nenhum abastecimento ainda.<br>Toque em “+ Abastecer”.</div>';
 }
@@ -205,7 +226,7 @@ function openForm(id){
   $('ppl').value=e?e.ppl:'';$('lit').value=e?e.lit:'';$('tot').value=e?e.tot:'';
   if(e)touched=['ppl','lit'];
   $('fuel').value=e?e.fuel:(data.length?[...data].sort((a,b)=>b.date.localeCompare(a.date))[0].fuel:'Gasolina');
-  $('place').value=e?e.place||'':'';
+  $('place').value=e?e.place||'':'';$('loc').value=e?e.loc||'':'';$('obs').value=e?e.obs||'':'';placeSum();
   $('dash').value=e&&e.dash?e.dash:'';
   $('full').checked=e?e.full:true;
   $('btnDel').hidden=!e;
@@ -221,9 +242,9 @@ $('btnDel').onclick=()=>{
 $('f').addEventListener('submit',ev=>{
   ev.preventDefault();
   recalc();
-  const e={id:editing||String(Date.now()),date:$('date').value,odo:parseInt($('odo').value,10),
+  const e={id:editing||Date.now().toString(36)+Math.random().toString(36).slice(2,6),date:$('date').value,odo:parseInt($('odo').value,10),
     ppl:parseFloat($('ppl').value),lit:parseFloat($('lit').value),tot:parseFloat($('tot').value),
-    fuel:$('fuel').value,place:$('place').value.trim(),full:$('full').checked,dash:parseFloat($('dash').value)||0};
+    fuel:$('fuel').value,place:$('place').value.trim(),loc:$('loc').value.trim(),obs:$('obs').value.trim(),full:$('full').checked,dash:parseFloat($('dash').value)||0};
   if(!e.date||!(e.odo>=0)){$('err').textContent='Informe data e quilometragem.';return}
   if(![e.ppl,e.lit,e.tot].every(x=>x>0)){$('err').textContent='Preencha pelo menos dois: preço/L, litros ou total.';return}
   const dup=data.find(x=>x.odo===e.odo&&x.id!==e.id);
@@ -231,6 +252,14 @@ $('f').addEventListener('submit',ev=>{
   data=editing?data.map(x=>x.id===editing?e:x):[...data,e];
   save();$('dlg').close();render();
 });
+
+// janela do posto
+function placeSum(){const t=[$('place').value.trim(),$('loc').value.trim()].filter(Boolean).join(' – ');$('placeSum').textContent=t||'Toque para descrever'}
+$('btnPlace').onclick=()=>$('dlgPlace').showModal();
+$('btnPlaceOk').onclick=()=>{placeSum();$('dlgPlace').close()};
+$('btnPlaceClear').onclick=()=>{$('place').value='';$('loc').value='';$('obs').value='';placeSum()};
+$('place').addEventListener('change',()=>{ // sugere o último local usado nesse posto
+  if($('loc').value)return;const m=[...data].reverse().find(e=>e.place===$('place').value.trim()&&e.loc);if(m)$('loc').value=m.loc});
 
 // backup
 $('btnData').onclick=()=>{$('bk').value=JSON.stringify(data);$('bkmsg').textContent='';$('dlgData').showModal()};
@@ -241,13 +270,17 @@ $('btnRestore').onclick=()=>{
     const a=JSON.parse($('bk').value);
     if(!Array.isArray(a)||!a.every(x=>x&&x.date&&x.odo>=0&&x.lit>0&&x.tot>0))throw 0;
     if($('btnRestore').dataset.arm!=='1'){$('btnRestore').dataset.arm='1';$('btnRestore').textContent='Substituir tudo?';$('bkmsg').textContent='Isso substitui os dados atuais. Toque de novo para confirmar.';return}
-    data=a.map(x=>({id:String(x.id||Math.random()),date:x.date,odo:+x.odo,ppl:+x.ppl||x.tot/x.lit,lit:+x.lit,tot:+x.tot,fuel:x.fuel||'Gasolina',place:x.place||'',full:x.full!==false,dash:+x.dash||0}));
+    data=a.map(x=>({id:String(x.id||Math.random()),date:x.date,odo:+x.odo,ppl:+x.ppl||x.tot/x.lit,lit:+x.lit,tot:+x.tot,fuel:x.fuel||'Gasolina',place:x.place||'',loc:x.loc||'',obs:x.obs||'',full:x.full!==false,dash:+x.dash||0}));
     save();render();$('btnRestore').dataset.arm='';$('btnRestore').textContent='Restaurar';$('bkmsg').textContent='Dados restaurados.';
   }catch(e){$('bkmsg').textContent='Backup inválido.'}
 };
 
 render();
-if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){try{
+  const had=!!navigator.serviceWorker.controller;let rl=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl&&!$('dlg').open&&!$('dlgPlace').open){rl=true;location.reload()}});
+  navigator.serviceWorker.register('sw.js').then(r=>{r.update();document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update()})}).catch(()=>{});
+}catch(e){}}
 </script>
 </body>
 </html>
