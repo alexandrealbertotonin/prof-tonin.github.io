@@ -7,6 +7,10 @@
 <meta name="claude:search" content="Aplicativo de celular para controle de abastecimentos de carro. Registra data, litros, valor pago e quilometragem, e calcula consumo médio (km/L), gasto mensal e custo por km. Visual simples com cartões e gráfico de barras; dados ficam salvos no aparelho.">
 <meta name="theme-color" content="#0a1a30">
 <link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Combustível">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
@@ -69,13 +73,17 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0
 .banner.l1{background:rgba(227,176,75,.14);border-color:rgba(227,176,75,.5)}
 .banner.l2{background:rgba(255,140,50,.18);border-color:rgba(255,140,50,.7)}
 .banner.l3{background:rgba(214,47,47,.22);border-color:var(--red)}
+#cnt{font-size:12px;color:#dbe6f5;text-shadow:0 1px 6px rgba(0,0,0,.9);margin-top:2px}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));background:#0b3a2a;border:1px solid var(--grn);color:#eafff5;border-radius:14px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;box-shadow:0 6px 18px rgba(0,0,0,.5);z-index:50}
+#toast[hidden]{display:none}
+#toast button{background:var(--acc);color:var(--onacc);border:0;border-radius:10px;padding:8px 14px;font-weight:700;font-size:14px}
 .hint{font-size:12px;color:var(--mut);margin:-4px 0 0}
 .err{color:var(--bad);font-size:13px;min-height:1em}
 </style>
 </head>
 <body>
 <header>
-  <h1>⛽ Combustível</h1>
+  <div><h1>⛽ Combustível</h1><div id="cnt"></div></div>
   <button class="ghost" id="btnData">Backup</button>
 </header>
 <main>
@@ -92,6 +100,7 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0
   <h2>Abastecimentos</h2>
   <div class="card list" id="list"></div>
 </main>
+<div id="toast" hidden></div>
 <button class="fab" id="btnAdd">+ Abastecer</button>
 
 <dialog id="dlg">
@@ -280,6 +289,7 @@ function render(){
   $('dlPlace').innerHTML=[...new Set(data.map(e=>e.place).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');
   $('dlLoc').innerHTML=[...new Set(data.map(e=>e.loc).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');
   renderOil();renderBkBanner();
+  $('cnt').textContent=data.length+' abastecimento(s) · '+oil.length+' troca(s) de óleo neste aparelho';
   const rev=[...sorted].reverse();
   $('list').innerHTML=rev.length?rev.map(e=>{
     const c=cons[e.id];
@@ -339,7 +349,7 @@ $('f').addEventListener('submit',ev=>{
   const dup=data.find(x=>x.odo===e.odo&&x.id!==e.id);
   if(dup){$('err').textContent='Já existe um abastecimento com esse km.';return}
   data=editing?data.map(x=>x.id===editing?e:x):[...data,e];
-  save();$('dlg').close();render();oilAlertCheck();
+  const okSave=save();$('dlg').close();render();if(okSave)toast();oilAlertCheck();
 });
 
 // troca de óleo
@@ -446,7 +456,7 @@ $('fo').addEventListener('submit',ev=>{
     filter:$('ofilter').checked,nkm:parseInt($('onkm').value,10)||0,nmo:parseInt($('onmo').value,10)||0,obs:$('oobs').value.trim()};
   if(!e.date||!(e.odo>=0)){$('oerr').textContent='Informe a data e o km da troca.';return}
   oil=oEditing?oil.map(x=>x.id===oEditing?e:x):[...oil,e];
-  saveOil();$('dlgOil').close();render();
+  const okOil=saveOil();$('dlgOil').close();render();if(okOil)toast();
 });
 
 // janela do posto
@@ -467,9 +477,11 @@ function renderBkBanner(){
   el.innerHTML=el.hidden?'':'<div style="font-size:22px">💾</div><div><b>Faça um backup dos seus dados</b>'+(last?'Último backup em '+fmtDate(last)+'.':'Você ainda não fez nenhum backup.')+' Toque aqui.</div>';
 }
 $('bkBanner').onclick=()=>$('btnData').click();
+let _tt;function toast(){const el=$('toast');el.innerHTML='<span>✔ Salvo · '+data.length+' lançamento(s) neste aparelho</span><button id="toastBk">Backup</button>';el.hidden=false;$('toastBk').onclick=()=>{el.hidden=true;shareBackup()};clearTimeout(_tt);_tt=setTimeout(()=>{el.hidden=true},9000)}
 function backupFile(){const b=new Blob([JSON.stringify({v:2,abast:data,oleo:oil})],{type:'application/json'});return new File([b],'backup-combustivel-'+today()+'.json',{type:'application/json'})}
 $('btnDl').onclick=()=>{try{const f=backupFile(),a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();markBackup();$('bkmsg').textContent='Arquivo baixado (veja em Downloads).'}catch(e){$('bkmsg').textContent='Não foi possível baixar aqui; use Copiar.'}};
-$('btnShare').onclick=async()=>{try{const f=backupFile();if(!(navigator.canShare&&navigator.canShare({files:[f]})))throw 0;await navigator.share({files:[f],title:'Backup Combustível'});markBackup();$('bkmsg').textContent='Backup compartilhado.'}catch(e){if(e&&e.name==='AbortError')return;$('bkmsg').textContent='Compartilhar não está disponível aqui; use Baixar ou Copiar.'}};
+$('btnShare').onclick=()=>shareBackup();
+async function shareBackup(){try{const f=backupFile();if(!(navigator.canShare&&navigator.canShare({files:[f]})))throw 0;await navigator.share({files:[f],title:'Backup Combustível'});markBackup();$('bkmsg').textContent='Backup compartilhado.'}catch(e){if(e&&e.name==='AbortError')return;$('btnData').click();$('bkmsg').textContent='Compartilhar não está disponível aqui; use Baixar ou Copiar.'}}
 $('bkFile').onchange=async()=>{const f=$('bkFile').files[0];if(!f)return;try{$('bk').value=await f.text();$('bkmsg').textContent='Arquivo lido. Toque em Restaurar.'}catch(e){$('bkmsg').textContent='Não consegui ler o arquivo.'}};
 $('btnData').onclick=async()=>{
   const standalone=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone;
