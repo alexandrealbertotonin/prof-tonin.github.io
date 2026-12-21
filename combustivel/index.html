@@ -79,6 +79,8 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0
   <button class="ghost" id="btnData">Backup</button>
 </header>
 <main>
+  <div id="storeWarn" class="banner l3" hidden></div>
+  <div id="bkBanner" class="banner l1" hidden style="cursor:pointer"></div>
   <div id="oilBanner" hidden></div>
   <section class="grid" id="stats"></section>
   <h2>Troca de óleo</h2>
@@ -175,13 +177,19 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0
 <dialog id="dlgData">
   <form method="dialog" onsubmit="return false">
     <b>Backup dos dados</b>
-    <p class="hint">Os dados ficam só neste aparelho. Copie o backup e guarde (e-mail, WhatsApp); para restaurar, cole abaixo e toque em Restaurar.</p>
-    <textarea id="bk" rows="7"></textarea>
+    <p class="hint" id="bkinfo"></p>
+    <p class="hint">Os dados ficam só neste aparelho e neste modo de uso (app instalado ou navegador). Guarde um backup (arquivo, e-mail, WhatsApp); para restaurar, abra o arquivo ou cole o texto abaixo e toque em Restaurar.</p>
+    <textarea id="bk" rows="5"></textarea>
+    <div class="btns">
+      <button type="button" class="cancel" id="btnDl">Baixar arquivo</button>
+      <button type="button" class="cancel" id="btnShare">Compartilhar</button>
+    </div>
     <div class="btns">
       <button type="button" class="cancel" id="btnCopy">Copiar</button>
       <button type="button" class="cancel" id="btnRestore">Restaurar</button>
-      <button type="button" class="save" id="btnClose">Fechar</button>
     </div>
+    <label>Restaurar de um arquivo de backup<input type="file" id="bkFile" accept=".json,application/json,text/plain"></label>
+    <div class="btns"><button type="button" class="save" id="btnClose">Fechar</button></div>
     <div class="err" id="bkmsg"></div>
   </form>
 </dialog>
@@ -189,13 +197,37 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0
 <script>
 const KEY='combustivel.v1';
 const $=id=>document.getElementById(id);
+let storeWarn='';
+function rd(key){
+  let raw=null;
+  try{raw=localStorage.getItem(key)}catch(e){storeWarn='O navegador bloqueou o armazenamento (aba anônima ou bloqueio de dados do site). Seus lançamentos não serão guardados.';return[]}
+  if(raw==null)return[];
+  try{const v=JSON.parse(raw);return Array.isArray(v)?v:[]}
+  catch(e){try{localStorage.setItem(key+'.corrompido',raw)}catch(_){}storeWarn='Os dados salvos estavam ilegíveis. Uma cópia foi guardada e o app começou vazio.';return[]}
+}
+function wr(key,val){
+  try{const t=JSON.stringify(val);localStorage.setItem(key,t);if(localStorage.getItem(key)!==t)throw 0;idbPut(key,t);return true}
+  catch(e){storeWarn='Não foi possível salvar neste navegador. Faça um backup agora.';showStoreWarn();return false}
+}
+function showStoreWarn(){const el=document.getElementById('storeWarn');if(!el)return;el.hidden=!storeWarn;el.innerHTML=storeWarn?'<div style="font-size:22px">⚠️</div><div><b>Atenção com seus dados</b>'+storeWarn+'</div>':''}
+// cópia espelho no IndexedDB: se o localStorage vier vazio, recupera dela
+let _db=null;
+function idb(){return _db||(_db=new Promise((res,rej)=>{try{const q=indexedDB.open('combustivel',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}catch(e){rej(e)}}))}
+function idbPut(k,v){idb().then(d=>{d.transaction('kv','readwrite').objectStore('kv').put(v,k)}).catch(()=>{})}
+function idbGet(k){return idb().then(d=>new Promise(res=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})).catch(()=>null)}
+async function recoverFromMirror(){
+  let changed=false;
+  if(!data.length){const t=await idbGet(KEY);try{const v=JSON.parse(t);if(Array.isArray(v)&&v.length){data=v;localStorage.setItem(KEY,t);changed=true}}catch(e){}}
+  if(!oil.length){const t=await idbGet(OKEY);try{const v=JSON.parse(t);if(Array.isArray(v)&&v.length){oil=v;localStorage.setItem(OKEY,t);changed=true}}catch(e){}}
+  if(changed){storeWarn='Seus dados foram recuperados da cópia de segurança interna do app.';showStoreWarn();render()}
+}
 let data=load(), editing=null;
 const OKEY='combustivel.oleo.v1';
-let oil=(()=>{try{return JSON.parse(localStorage.getItem(OKEY))||[]}catch(e){return[]}})(), oEditing=null;
-const saveOil=()=>{try{localStorage.setItem(OKEY,JSON.stringify(oil))}catch(e){}};
+let oil=rd(OKEY), oEditing=null;
+const saveOil=()=>wr(OKEY,oil);
 
-function load(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return[]}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}}
+function load(){return rd(KEY)}
+function save(){return wr(KEY,data)}
 const brl=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const num=(n,d=2)=>n.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
 const fmtDate=s=>{const[y,m,d]=s.split('-');return `${d}/${m}/${y}`};
@@ -247,7 +279,7 @@ function render(){
   $('byPlace').innerHTML=ks.map(k=>`<div class="item" style="cursor:default"><div class="l"><div class="t">${esc(k)}</div><div class="s">${bp[k].n} abastec. · ${brl(bp[k].t/bp[k].l)}/L</div></div><div class="r"><div class="t">${brl(bp[k].t)}</div></div></div>`).join('');
   $('dlPlace').innerHTML=[...new Set(data.map(e=>e.place).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');
   $('dlLoc').innerHTML=[...new Set(data.map(e=>e.loc).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');
-  renderOil();
+  renderOil();renderBkBanner();
   const rev=[...sorted].reverse();
   $('list').innerHTML=rev.length?rev.map(e=>{
     const c=cons[e.id];
@@ -426,9 +458,27 @@ $('place').addEventListener('change',()=>{ // sugere o último local usado nesse
   if($('loc').value)return;const m=[...data].reverse().find(e=>e.place===$('place').value.trim()&&e.loc);if(m)$('loc').value=m.loc});
 
 // backup
-$('btnData').onclick=()=>{$('bk').value=JSON.stringify({v:2,abast:data,oleo:oil});$('bkmsg').textContent='';$('dlgData').showModal()};
+const LB='combustivel.lastbackup';
+const markBackup=()=>{try{localStorage.setItem(LB,today())}catch(e){}renderBkBanner()};
+function renderBkBanner(){
+  const el=$('bkBanner');let last='';try{last=localStorage.getItem(LB)||''}catch(e){}
+  const old=!last||(Date.now()-new Date(last+'T12:00:00'))/864e5>30;
+  el.hidden=!(data.length+oil.length>=3&&old);
+  el.innerHTML=el.hidden?'':'<div style="font-size:22px">💾</div><div><b>Faça um backup dos seus dados</b>'+(last?'Último backup em '+fmtDate(last)+'.':'Você ainda não fez nenhum backup.')+' Toque aqui.</div>';
+}
+$('bkBanner').onclick=()=>$('btnData').click();
+function backupFile(){const b=new Blob([JSON.stringify({v:2,abast:data,oleo:oil})],{type:'application/json'});return new File([b],'backup-combustivel-'+today()+'.json',{type:'application/json'})}
+$('btnDl').onclick=()=>{try{const f=backupFile(),a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();markBackup();$('bkmsg').textContent='Arquivo baixado (veja em Downloads).'}catch(e){$('bkmsg').textContent='Não foi possível baixar aqui; use Copiar.'}};
+$('btnShare').onclick=async()=>{try{const f=backupFile();if(!(navigator.canShare&&navigator.canShare({files:[f]})))throw 0;await navigator.share({files:[f],title:'Backup Combustível'});markBackup();$('bkmsg').textContent='Backup compartilhado.'}catch(e){if(e&&e.name==='AbortError')return;$('bkmsg').textContent='Compartilhar não está disponível aqui; use Baixar ou Copiar.'}};
+$('bkFile').onchange=async()=>{const f=$('bkFile').files[0];if(!f)return;try{$('bk').value=await f.text();$('bkmsg').textContent='Arquivo lido. Toque em Restaurar.'}catch(e){$('bkmsg').textContent='Não consegui ler o arquivo.'}};
+$('btnData').onclick=async()=>{
+  const standalone=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone;
+  let pers='não informado';try{if(navigator.storage&&navigator.storage.persisted)pers=(await navigator.storage.persisted())?'sim':'não'}catch(e){}
+  let last='nunca';try{last=localStorage.getItem(LB)?fmtDate(localStorage.getItem(LB)):'nunca'}catch(e){}
+  $('bkinfo').innerHTML=`Neste aparelho agora: <b>${data.length}</b> abastecimento(s) e <b>${oil.length}</b> troca(s) de óleo.<br>Modo: ${standalone?'app instalado':'navegador'} · armazenamento protegido: ${pers} · último backup: ${last}`;
+$('bk').value=JSON.stringify({v:2,abast:data,oleo:oil});$('bkFile').value='';$('bkmsg').textContent='';$('dlgData').showModal()};
 $('btnClose').onclick=()=>$('dlgData').close();
-$('btnCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('bk').value);$('bkmsg').textContent='Copiado.'}catch(e){$('bk').select();$('bkmsg').textContent='Selecione e copie manualmente.'}};
+$('btnCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('bk').value);markBackup();$('bkmsg').textContent='Copiado.'}catch(e){$('bk').select();$('bkmsg').textContent='Selecione e copie manualmente.'}};
 $('btnRestore').onclick=()=>{
   try{
     const raw=JSON.parse($('bk').value), a=Array.isArray(raw)?raw:raw.abast, ol=Array.isArray(raw)?null:(raw.oleo||[]);
@@ -441,7 +491,9 @@ $('btnRestore').onclick=()=>{
   }catch(e){$('bkmsg').textContent='Backup inválido.'}
 };
 
-render();
+render();showStoreWarn();renderBkBanner();
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+recoverFromMirror();
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){try{
   const had=!!navigator.serviceWorker.controller;let rl=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl&&!$('dlg').open&&!$('dlgPlace').open&&!$('dlgOil').open){rl=true;location.reload()}});
