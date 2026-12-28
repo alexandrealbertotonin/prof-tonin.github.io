@@ -79,6 +79,9 @@ p { margin: 0; }
 .rotulo { font-size: 12.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pasto-600); }
 
 /* Home hero */
+/* a primeira tela mostra só a faixa verde: as disciplinas aparecem ao rolar */
+#inicio.hero { min-height: calc(100vh - 74px); min-height: calc(100svh - 74px); display: flex; align-items: center; }
+#inicio.hero .wrap { width: 100%; }
 .hero .wrap { padding-block: 80px 88px; display: flex; flex-wrap: wrap; align-items: center; gap: 48px; }
 .hero-texto { flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
 .etiquetas { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
